@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>3D Модель - Реактор РИТМ-200Н</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.7);
+            color: #0f0;
+            padding: 8px 15px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-family: monospace;
+            pointer-events: none;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">🔄 Загрузка модели...</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x111122);
+        
+        // Камера будет настроена после загрузки модели
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 10000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 1.0;
+        controls.enableZoom = true;
+        controls.enablePan = true;
+
+        // Освещение
+        const ambientLight = new THREE.AmbientLight(0x404060);
+        scene.add(ambientLight);
+        const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        mainLight.position.set(10, 20, 5);
+        mainLight.castShadow = true;
+        scene.add(mainLight);
+        const fillLight = new THREE.PointLight(0x88aaff, 0.5);
+        fillLight.position.set(0, -5, 0);
+        scene.add(fillLight);
+        const backLight = new THREE.PointLight(0xffaa66, 0.6);
+        backLight.position.set(-10, 5, -15);
+        scene.add(backLight);
+        
+        // Вспомогательная сетка и оси (помогут ориентироваться)
+        const gridHelper = new THREE.GridHelper(100, 20, 0x88aaff, 0x335588);
+        scene.add(gridHelper);
+        const axesHelper = new THREE.AxesHelper(20);
+        scene.add(axesHelper);
+
+        const loader = new GLTFLoader();
+        const modelUrl = 'panel.glb'; // Имя файла
+        
+        loader.load(modelUrl,
+            (gltf) => {
+                const model = gltf.scene;
+                
+                // Вычисляем bounding box до масштабирования
+                model.updateWorldMatrix(true, false);
+                const box = new THREE.Box3().setFromObject(model);
+                const size = box.getSize(new THREE.Vector3());
+                const center = box.getCenter(new THREE.Vector3());
+                
+                // Определяем масштаб: хотим, чтобы максимальный размер стал ~10 единиц
+                const maxDim = Math.max(size.x, size.y, size.z);
+                const scaleFactor = 10 / maxDim;  // например, 10/9000 ≈ 0.0011
+                console.log(`Оригинальный размер: ${maxDim}, масштаб: ${scaleFactor}`);
+                
+                // Применяем масштаб
+                model.scale.set(scaleFactor, scaleFactor, scaleFactor);
+                
+                // Смещаем модель, чтобы её центр оказался в (0,0,0)
+                model.position.sub(center.clone().multiplyScalar(scaleFactor));
+                
+                scene.add(model);
+                
+                // Настраиваем камеру: расстояние = 30 (чтобы видеть модель размером ~10)
+                camera.position.set(30, 20, 30);
+                controls.target.set(0, 0, 0);
+                controls.update();
+                
+                document.getElementById('info').innerHTML = `✅ Модель загружена и отмасштабирована (коэф. ${scaleFactor.toFixed(4)})`;
+                
+                // Включаем тени
+                model.traverse(child => { if (child.isMesh) child.castShadow = true; });
+            },
+            (xhr) => {
+                const percent = Math.round(xhr.loaded / xhr.total * 100);
+                document.getElementById('info').innerHTML = `🔄 Загрузка: ${percent}%`;
+            },
+            (error) => {
+                console.error(error);
+                document.getElementById('info').innerHTML = '❌ Ошибка загрузки модели';
+            }
+        );
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
